@@ -8,14 +8,59 @@ date: "2026-11-18"
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
+## Planning
+
+Team working notes. Leave them out of the final PDF.
+
+### Client and business case
+
+Spirit Air Lines (`AIRLINE_CODE == "NK"`) is our client. The data covers 2015, nine years before its Chapter 11 filing. Option 2 asks us to compare its performance against the 2015 industry average and recommend how management should improve it. The report ends in recommendations, so the bankruptcy stays out of the analysis.
+
+### Analytic question
+
+How does Spirit Air Lines' 2015 on-time performance compare with the U.S. airline industry average, and which delay causes should Spirit target first to close the gap?
+
+### What the numbers already say
+
+- Spirit delayed 29.2% of flights against an 18.3% industry average, worst of the 14 carriers. Frontier next at 26.2%, Hawaiian best at 11.3%.
+- Cancellations run slightly high (1.7% vs 1.5%); diversions slightly low (0.2% vs 0.3%).
+- Cause frequency: air system 24.2% vs 9.7% industry, carrier 14.7% vs 9.8%, late aircraft 10.0% vs 9.6%, weather 0.8% vs 1.1%, security 0.25% vs 0.1%.
+- Where a cause applies: late aircraft averages 59.8 minutes vs 44.8 industry, carrier 27.2 vs 35.4.
+- Split of total delay minutes: air system 43.5%, late aircraft 32.4%, carrier 21.8%, weather 2.0%, security 0.2%.
+- Spirit underperforms other carriers at all eight of its busiest airports (6.0 points at DFW to 21.6 at ATL), so the gap follows the airline, not the airports.
+- Spirit trails the industry at every departure hour, widest in the morning (20.7% vs 9.0% at 6am). Peak congestion does not explain it.
+
+### Planned graphics
+
+- Member 1, bar chart: 14 carriers by share of flights arriving 15+ minutes late, Spirit highlighted, 18.3% industry line. Shows Spirit worst at 29.2%.
+- Member 2, box plot: delay minutes by cause, Spirit beside industry, flights where the cause is above zero. Shows late aircraft is the severe one (median 39 vs 28) and carrier delays are frequent but brief.
+- Member 3, line chart: share delayed by scheduled departure hour, Spirit vs industry. Shows the gap at every hour, widest in the morning, which rules out peak congestion.
+
+Each owner writes the graphic and its 150-word interpretation, both carrying their name.
+
+### Recommendation direction
+
+Carrier delay is the clearest target: fully in the airline's control, 14.7% of flights vs 9.8% industry. Late aircraft is the most severe cause (median 39 minutes, p90 136) but only at parity in frequency (10.0% vs 9.6%), so it does not drive Spirit's excess. Air system delay is the largest deviation (24.2% vs 9.7%) and the least controllable.
+
+Two framings for the bottom line. Lead with carrier delay as the controllable gap, treating air system as the reason for schedule resilience and recovery capacity; or keep late aircraft as the headline on severity and concede its frequency matches. The data supports the first.
+
+Spirit puts no more flights at peak times than the industry (38.0% before noon vs 38.9%), so we dropped the theory that its air system delay comes from peak-hour flying.
+
+### Report sections to produce
+
+Bottom Line (50 words), Business Case and Analytic Question (100), Analytic Support (150 per graph, each with What / Key Finding / Why it matters and its owner's name), Conclusion (75), Project Reflections (150). The code must run on `flights.rds` alone, be commented, and show `{dplyr}` cleaning plus `{ggplot2}`.
+
+### Data notes
+
+- A flight is delayed only when it arrives 15+ minutes late, so the five cause columns are filled in on just the 1,063,439 delayed flights (34,221 of Spirit's 117,379) and are `NA` elsewhere. That follows the DOT definition.
+- Cancelled and diverted flights have no arrival delay. The assignment's 18.3% baseline counts every flight, so use all flights as the denominator throughout.
+- 2015 is a single year, so this file shows no trend across time.
+
 ## Data Import
 
-The flight data is stored as an `.rds` file. It is **not tracked in Git**
-(about 222 MB), so each teammate needs their own copy of `flights.rds` in the
-project folder.
+The flight data is an `.rds` file. It is **not tracked in Git** (about 222 MB), so each teammate needs their own copy of `flights.rds` in the project folder.
 
 ```{r import-flights}
 flights <- readRDS("flights.rds")
 dim(flights)
 ```
-
