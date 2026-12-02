@@ -24,19 +24,19 @@ How does Spirit Air Lines' 2015 on-time performance compare with the U.S. airlin
 
 ### What the numbers already say
 
-- Spirit delayed 29.2% of flights against an 18.3% industry average, worst of the 14 carriers. Frontier next at 26.2%, Hawaiian best at 11.3%.
+- Spirit delayed 29.2% of flights against an 18.3% industry average, worst of the 14 carriers. Frontier next at 25.9%, Hawaiian best at 11.3%.
 - Cancellations run slightly high (1.7% vs 1.5%); diversions slightly low (0.2% vs 0.3%).
 - Cause frequency: air system 24.2% vs 9.7% industry, carrier 14.7% vs 9.8%, late aircraft 10.0% vs 9.6%, weather 0.8% vs 1.1%, security 0.25% vs 0.1%.
 - Where a cause applies: late aircraft averages 59.8 minutes vs 44.8 industry, carrier 27.2 vs 35.4.
 - Split of total delay minutes: air system 43.5%, late aircraft 32.4%, carrier 21.8%, weather 2.0%, security 0.2%.
-- Spirit underperforms other carriers at all eight of its busiest airports (6.0 points at DFW to 21.6 at ATL), so the gap follows the airline, not the airports.
-- Spirit trails the industry at every departure hour, widest in the morning (20.7% vs 9.0% at 6am). Peak congestion does not explain it.
+- Spirit underperforms other carriers at all eight of its busiest airports (6.3 points at DFW to 21.2 at ATL), so the gap follows the airline, not the airports.
+- Spirit trails the industry at all 24 departure hours, from 4.2 points at 3am to 20.3 at midnight. Industry delays bottom out at 6am (8.8%), yet Spirit still runs 20.3%, so peak congestion does not explain the gap.
 
 ### Planned graphics
 
 - Member 1, bar chart: 14 carriers by share of flights arriving 15+ minutes late, Spirit highlighted, 18.3% industry line. Shows Spirit worst at 29.2%.
 - Member 2, box plot: delay minutes by cause, Spirit beside industry, flights where the cause is above zero. Shows late aircraft is the severe one (median 39 vs 28) and carrier delays are frequent but brief.
-- Member 3, line chart: share delayed by scheduled departure hour, Spirit vs industry. Shows the gap at every hour, widest in the morning, which rules out peak congestion.
+- Member 3, line chart: share delayed by scheduled departure hour, Spirit vs industry. Shows Spirit trailing at every hour, including the quiet early morning, which rules out peak congestion.
 
 Each owner writes the graphic and its 150-word interpretation, both carrying their name.
 
@@ -46,7 +46,7 @@ Carrier delay is the clearest target: fully in the airline's control, 14.7% of f
 
 Two framings for the bottom line. Lead with carrier delay as the controllable gap, treating air system as the reason for schedule resilience and recovery capacity; or keep late aircraft as the headline on severity and concede its frequency matches. The data supports the first.
 
-Spirit puts no more flights at peak times than the industry (38.0% before noon vs 38.9%), so we dropped the theory that its air system delay comes from peak-hour flying.
+Spirit puts no more flights in the morning peak than the industry (38.0% of flights leave between 6am and noon vs 38.9%), so we dropped the theory that its air system delay comes from peak-hour flying.
 
 ### Report sections to produce
 
@@ -65,6 +65,124 @@ The flight data is an `.rds` file. It is **not tracked in Git** (about 222 MB), 
 ```{r import-flights}
 flights <- readRDS("flights.rds")
 dim(flights)
+```
+
+## Analysis Code
+
+Every number cited in the report comes from the code in this section. Run it after the data import above.
+
+```{r analysis-setup}
+library(dplyr)
+library(ggplot2)
+
+# The five DOT delay-cause columns, used throughout.
+causes <- c("AIR_SYSTEM_DELAY", "SECURITY_DELAY", "AIRLINE_DELAY",
+            "LATE_AIRCRAFT_DELAY", "WEATHER_DELAY")
+
+# A flight is delayed when it arrives 15 or more minutes late.
+# dep_hour is the scheduled departure hour, 0-23.
+flights <- flights %>%
+  mutate(delayed  = ARRIVAL_DELAY >= 15,
+         dep_hour = SCHEDULED_DEPARTURE %/% 100L)
+
+# Our client.
+spirit <- flights %>% filter(AIRLINE_CODE == "NK")
+
+# Share delayed, over ALL flights. Cancelled and diverted flights have no
+# arrival time, so they count as not delayed. This matches the 18.3%
+# industry baseline the assignment uses.
+share <- function(x) 100 * sum(x, na.rm = TRUE) / length(x)
+```
+
+```{r headline}
+# Headline gap, and the counts behind it.
+c(spirit_pct   = round(share(spirit$delayed), 1),
+  industry_pct = round(share(flights$delayed), 1),
+  gap_points   = round(share(spirit$delayed) - share(flights$delayed), 1))
+
+c(spirit_flights = nrow(spirit),
+  spirit_delayed = sum(spirit$delayed, na.rm = TRUE),
+  file_delayed   = sum(flights$delayed, na.rm = TRUE))
+```
+
+```{r carrier-rank}
+# Share delayed for each of the 14 carriers. NK is the worst.
+flights %>%
+  group_by(AIRLINE_CODE) %>%
+  summarise(pct_delayed = round(share(delayed), 1), flights = n()) %>%
+  arrange(desc(pct_delayed)) %>%
+  print(n = Inf)
+```
+
+```{r cancel-divert}
+# Cancellation and diversion rates, Spirit against the industry.
+c(cancel_spirit   = round(share(spirit$CANCELLED), 2),
+  cancel_industry = round(share(flights$CANCELLED), 2),
+  divert_spirit   = round(share(spirit$DIVERTED), 2),
+  divert_industry = round(share(flights$DIVERTED), 2))
+```
+
+```{r cause-frequency}
+# How often each delay cause applies, as a share of ALL flights.
+cause_freq <- function(df) {
+  sapply(causes, function(c) 100 * sum(df[[c]] > 0, na.rm = TRUE) / nrow(df))
+}
+round(rbind(spirit = cause_freq(spirit), industry = cause_freq(flights)), 2)
+```
+
+```{r cause-severity}
+# Severity when a cause applies: mean minutes, then median minutes.
+cause_mean <- function(df) sapply(causes, function(c) mean(df[[c]][which(df[[c]] > 0)]))
+cause_med  <- function(df) sapply(causes, function(c) median(df[[c]][which(df[[c]] > 0)]))
+
+round(rbind(spirit = cause_mean(spirit), industry = cause_mean(flights)), 1)
+round(rbind(spirit = cause_med(spirit),  industry = cause_med(flights)), 1)
+
+# Late-aircraft delays, Spirit: 90th percentile.
+round(quantile(spirit$LATE_AIRCRAFT_DELAY[which(spirit$LATE_AIRCRAFT_DELAY > 0)],
+               0.9, names = FALSE), 0)
+```
+
+```{r delay-minute-split}
+# Split of Spirit's total delay minutes across the five causes.
+min_sum <- sapply(causes, function(c) sum(spirit[[c]], na.rm = TRUE))
+round(100 * min_sum / sum(min_sum), 1)
+```
+
+```{r airports}
+# Spirit against the other carriers at Spirit's eight busiest origins.
+top8 <- spirit %>% count(ORIGIN_AIRPORT_CODE, sort = TRUE) %>%
+  slice_head(n = 8) %>% pull(ORIGIN_AIRPORT_CODE)
+
+airport_gap <- function(a) {
+  s <- spirit  %>% filter(ORIGIN_AIRPORT_CODE == a)
+  o <- flights %>% filter(ORIGIN_AIRPORT_CODE == a, AIRLINE_CODE != "NK")
+  data.frame(airport    = a,
+             spirit_pct = round(share(s$delayed), 1),
+             others_pct = round(share(o$delayed), 1),
+             gap        = round(share(s$delayed) - share(o$delayed), 1))
+}
+do.call(rbind, lapply(top8, airport_gap))
+```
+
+```{r delay-by-hour}
+# Share delayed by scheduled departure hour, Spirit against the industry.
+by_hour <- function(df) {
+  df %>% group_by(dep_hour) %>%
+    summarise(pct = round(share(delayed), 1), .groups = "drop")
+}
+
+left_join(by_hour(flights) %>% rename(industry = pct),
+          by_hour(spirit)  %>% rename(spirit  = pct),
+          by = "dep_hour") %>%
+  mutate(gap = round(spirit - industry, 1)) %>%
+  as.data.frame()
+```
+
+```{r schedule-mix}
+# Share of flights leaving between 6am and noon, Spirit against the industry.
+c(spirit   = round(share(spirit$dep_hour %in% 6:11), 1),
+  industry = round(share(flights$dep_hour %in% 6:11), 1))
 ```
 
 <!-- ===== Final report sections (submitted) ===== -->
