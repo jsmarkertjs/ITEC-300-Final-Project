@@ -8,6 +8,8 @@ date: "2026-11-18"
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
+<!-- ===== Planning notes (not submitted) ===== -->
+
 ## Planning
 
 Team working notes. Leave them out of the final PDF.
@@ -64,3 +66,13 @@ The flight data is an `.rds` file. It is **not tracked in Git** (about 222 MB), 
 flights <- readRDS("flights.rds")
 dim(flights)
 ```
+
+<!-- ===== Final report sections (submitted) ===== -->
+
+## Bottom Line
+
+Spirit is the worst of the 14 carriers studied: it delayed 29.2% of its 2015 flights against an 18.3% industry average. Target carrier delay, which Spirit fully controls, by tightening turnarounds and ground operations. Hold spare aircraft and crew to recover faster from the air-system delays it cannot control.
+
+## Business Case and Analytic Question
+
+Spirit Air Lines delayed 34,221 of its 117,379 flights (29.2%) in 2015, the worst rate among the 14 carriers in the data and 10.9 points above the 18.3% industry average. Passengers lose time, and the airline loses the repeat business it depends on. The analytic question is how Spirit's 2015 on-time performance compares with the U.S. industry average, and which delay causes Spirit should target first to close the gap.
