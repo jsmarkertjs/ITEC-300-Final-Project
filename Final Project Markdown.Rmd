@@ -35,8 +35,8 @@ How does Spirit Air Lines' 2015 on-time performance compare with the U.S. airlin
 ### Planned graphics
 
 - Member 1, bar chart: 14 carriers by share of flights arriving 15+ minutes late, Spirit highlighted, 18.3% industry line. Shows Spirit worst at 29.2%.
-- Member 2, box plot: delay minutes by cause, Spirit beside industry, flights where the cause is above zero. Shows late aircraft is the severe one (median 39 vs 28) and carrier delays are frequent but brief.
-- Member 3, line chart: share delayed by scheduled departure hour, Spirit vs industry. Shows Spirit trailing at every hour, including the quiet early morning, which rules out peak congestion. (Anmol) w
+- Member 2, box plot: delay minutes by cause, Spirit beside industry, flights where the cause is above zero. Shows late aircraft is the severe one (median 39 vs 28) and carrier delays are frequent but brief. (Jack Markert)
+- Member 3, line chart: share delayed by scheduled departure hour, Spirit vs industry. Shows Spirit trailing at every hour, including the quiet early morning, which rules out peak congestion. (Anmol)
 
 Each owner writes the graphic and its 150-word interpretation, both carrying their name.
 
