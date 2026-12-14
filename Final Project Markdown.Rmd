@@ -194,3 +194,38 @@ Spirit is the worst of the 14 carriers studied: it delayed 29.2% of its 2015 fli
 ## Business Case and Analytic Question
 
 Spirit Air Lines delayed 34,221 of its 117,379 flights (29.2%) in 2015, the worst rate among the 14 carriers in the data and 10.9 points above the 18.3% industry average. Passengers lose time, and the airline loses the repeat business it depends on. The analytic question is how Spirit's 2015 on-time performance compares with the U.S. industry average, and which delay causes Spirit should target first to close the gap.
+
+## Analytic Support
+
+### Graph 1. Share of flights arriving 15 or more minutes late
+
+*Matty Salud*
+
+```{r graph-1, echo=FALSE, fig.width=7, fig.height=4.8}
+# Use all scheduled flights as the denominator for each carrier.
+carrier_delays <- flights %>%
+  group_by(AIRLINE_CODE) %>%
+  summarise(pct_delayed = share(delayed), .groups = "drop")
+industry_delay <- share(flights$delayed)
+
+ggplot(carrier_delays,
+       aes(x = pct_delayed, y = reorder(AIRLINE_CODE, pct_delayed),
+           fill = AIRLINE_CODE == "NK")) +
+  geom_col(width = 0.75) +
+  geom_vline(xintercept = industry_delay, linetype = "dashed",
+             colour = "#252525") +
+  scale_fill_manual(values = c("FALSE" = "#637589", "TRUE" = "#D49400"),
+                    guide = "none") +
+  scale_x_continuous(labels = function(x) paste0(x, "%")) +
+  labs(x = "Share of all flights arriving 15+ minutes late", y = "Carrier",
+       subtitle = sprintf("Dashed line: %.1f%% industry average. Gold: Spirit (NK).",
+                          industry_delay)) +
+  theme_minimal(base_size = 11) +
+  theme(panel.grid.major.y = element_blank(), panel.grid.minor = element_blank())
+```
+
+**What.** The chart ranks all 14 carriers by the percentage of their 2015 flights that arrived at least 15 minutes late. The dashed line shows the industry rate, calculated across all flights. Cancelled and diverted flights stay in the denominator, consistent with the industry benchmark used in this report.
+
+**Key finding.** Spirit had the highest delay rate at 29.2%, compared with 18.3% industry-wide. That is a gap of 10.9 percentage points, or about 11 additional late arrivals per 100 scheduled flights. Frontier had the next-highest rate at 25.9%, while Hawaiian had the lowest at 11.3%.
+
+**Why it matters.** Closing the gap would bring Spirit closer to the reliability passengers experience across the industry. The ranking gives management a benchmark for tracking improvements. Comparing the causes and duration of Spirit's delays in the next analysis can show where changes to ground operations or recovery staffing are most likely to help.
