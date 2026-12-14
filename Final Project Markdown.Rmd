@@ -237,7 +237,8 @@ ggplot(carrier_delays,
   scale_fill_manual(values = c("FALSE" = "#637589", "TRUE" = "#D49400"),
                     guide = "none") +
   scale_x_continuous(labels = function(x) paste0(x, "%")) +
-  labs(x = "Share of all flights arriving 15+ minutes late", y = "Carrier",
+  labs(title = "Share of flights arriving 15 or more minutes late",
+       x = "Share of all flights arriving 15+ minutes late", y = "Carrier",
        subtitle = sprintf("Dashed line: %.1f%% industry average. Gold: Spirit (NK).",
                           industry_delay)) +
   theme_minimal(base_size = 11) +
