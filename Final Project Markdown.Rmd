@@ -234,12 +234,12 @@ ggplot(carrier_delays,
   geom_col(width = 0.75) +
   geom_vline(xintercept = industry_delay, linetype = "dashed",
              colour = "#252525") +
-  scale_fill_manual(values = c("FALSE" = "#637589", "TRUE" = "#D49400"),
+  scale_fill_manual(values = c("FALSE" = "#637589", "TRUE" = "#FFEC00"),
                     guide = "none") +
   scale_x_continuous(labels = function(x) paste0(x, "%")) +
   labs(title = "Share of flights arriving 15 or more minutes late",
        x = "Share of all flights arriving 15+ minutes late", y = "Carrier",
-       subtitle = sprintf("Dashed line: %.1f%% industry average. Gold: Spirit (NK).",
+       subtitle = sprintf("Dashed line: %.1f%% industry average. Yellow: Spirit (NK).",
                           industry_delay)) +
   theme_minimal(base_size = 11) +
   theme(panel.grid.major.y = element_blank(), panel.grid.minor = element_blank())
@@ -275,9 +275,9 @@ delay_minutes <- flights %>%
 ggplot(delay_minutes, aes(x = cause, y = minutes, fill = group)) +
   geom_boxplot(outlier.shape = NA, width = 0.7) +
   coord_cartesian(ylim = c(0, 90)) +
-  scale_fill_manual(values = c("Spirit" = "#D49400", "Industry" = "#637589")) +
+  scale_fill_manual(values = c("Spirit" = "#FFEC00", "Industry" = "#637589")) +
   labs(title = "Delay minutes by cause, Spirit against the industry",
-       subtitle = "Flights where the cause applied; the y-axis stops at 90 minutes. Gold: Spirit.",
+       subtitle = "Flights where the cause applied; the y-axis stops at 90 minutes. Yellow: Spirit.",
        x = "Delay cause",
        y = "Minutes late when the cause applied",
        fill = NULL) +
