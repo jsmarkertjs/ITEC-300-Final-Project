@@ -199,6 +199,17 @@ left_join(by_hour(flights) %>% rename(industry = pct),
   as.data.frame()
 ```
 
+```{r hourly-gap}
+# The two hours Graph 3 names: the widest and the narrowest Spirit gap.
+hourly_gap <- left_join(by_hour(flights) %>% rename(industry = pct),
+                        by_hour(spirit)  %>% rename(spirit  = pct),
+                        by = "dep_hour") %>%
+  mutate(gap = round(spirit - industry, 1))
+
+hourly_gap %>% arrange(gap) %>% slice(1)             # narrowest
+hourly_gap %>% arrange(desc(gap)) %>% slice(1)       # widest
+```
+
 ```{r schedule-mix}
 # Share of flights leaving between 6am and noon, Spirit against the industry.
 c(spirit   = round(share(spirit$dep_hour %in% 6:11), 1),
@@ -291,3 +302,55 @@ ggplot(delay_minutes, aes(x = cause, y = minutes, fill = group)) +
 **Key finding.** Late aircraft costs Spirit the most time. When a late aircraft drives the delay, Spirit's median is 39 minutes against the industry's 28, and its middle half runs 20 to 82 minutes, against the industry's 15 to 57. Carrier delay is the reverse for Spirit, brief at 13 minutes against 17.
 
 **Why it matters.** Carrier delay strikes often but costs little per flight, matching the turnaround fixes in our recommendation. Late-aircraft delays run longest and cascade from aircraft that arrive late, so spare aircraft and crew would blunt them.
+
+### Graph 3. Share of flights arriving late, by scheduled departure hour
+
+*Anmol Ghimire*
+
+```{r graph-3, echo=FALSE, fig.width=7, fig.height=4.8}
+# Arrival-delay rate by scheduled departure hour, Spirit against the industry.
+# Reuses delayed and dep_hour from the setup chunk. The industry line includes
+# Spirit, matching the 18.3% baseline used everywhere else in the report.
+hourly_delay <- flights %>%
+  mutate(group = if_else(AIRLINE_CODE == "NK", "Spirit", "Industry")) %>%
+  group_by(group, dep_hour) %>%
+  summarise(pct_delayed = share(delayed), .groups = "drop")
+
+ggplot(hourly_delay, aes(x = dep_hour, y = pct_delayed)) +
+  # Dark outline under Spirit so the yellow reads on white.
+  geom_line(data = subset(hourly_delay, group == "Spirit"),
+            linewidth = 2.8, colour = "#252525") +
+  geom_line(aes(colour = group), linewidth = 1.4) +
+  scale_colour_manual(values = c("Spirit" = "#FFEC00", "Industry" = "#637589")) +
+  scale_x_continuous(breaks = seq(0, 23, 2),
+                     labels = function(x) sprintf("%02d:00", x)) +
+  scale_y_continuous(labels = function(x) paste0(round(x), "%"),
+                     limits = c(0, NA)) +
+  labs(title = "Share of flights arriving late, by scheduled departure hour",
+       subtitle = "Yellow: Spirit (NK). Slate: industry average, all 14 carriers.",
+       x = "Scheduled departure hour",
+       y = "Share of flights arriving 15+ minutes late",
+       colour = NULL) +
+  theme_minimal(base_size = 11) +
+  theme(legend.position = "top",
+        panel.grid.minor = element_blank(),
+        panel.grid.major.x = element_blank())
+```
+
+**What.** The line chart compares the share of Spirit flights arriving at least 15 minutes late against the industry, for each scheduled departure hour. Rates cover all scheduled flights, so cancelled and diverted flights stay in the denominator.
+
+**Key finding.** Spirit trails the industry at every one of the 24 hours. The gap is narrowest in the small hours, 4.2 points at 3 a.m., and widest at midnight, where Spirit runs 36.1% against 15.8%, a 20.3-point spread. Both are at their best at 5 a.m., and Spirit still trails there, 13.0% to 7.1%.
+
+**Why it matters.** A gap that holds around the clock points away from peak congestion and toward Spirit's own turnarounds and crew scheduling, the carrier delay the Bottom Line targets. Departure discipline should lift the whole day, not just the evening rush, which is why the recommendation starts at the gate.
+
+## Conclusion
+
+Spirit's 2015 on-time performance trails the industry by a wide margin: 29.2% of its flights arrived late against 18.3%, the worst of 14 carriers. The gap is not a peak-hour or weather problem. It lives in carrier delay, which Spirit controls, and in how long late-aircraft delays run once they start. Tightening turnarounds and holding spare aircraft and crew address both.
+
+## Project Reflections
+
+This project taught us how much a metric's definition changes the story. Early on we argued over whether "late" meant a late departure or a late arrival. Once we fixed one definition and applied it everywhere, the numbers stopped contradicting each other. Standardizing the denominator on all scheduled flights mattered just as much, because that is what lets our rates line up with the 18.3% benchmark.
+
+We also learned to check a claim before trusting it. Several early findings did not survive a second look, including one that disappeared once we separated the delay causes. Splitting the charts by member forced each of us to own a piece and defend it to the others.
+
+Branching and pull requests were new to us. They cost time up front, but they kept one person from overwriting another's work and left a clear record of who changed what.
