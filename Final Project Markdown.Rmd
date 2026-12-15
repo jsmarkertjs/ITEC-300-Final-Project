@@ -36,7 +36,7 @@ How does Spirit Air Lines' 2015 on-time performance compare with the U.S. airlin
 
 - Member 1, bar chart: 14 carriers by share of flights arriving 15+ minutes late, Spirit highlighted, 18.3% industry line. Shows Spirit worst at 29.2%.
 - Member 2, box plot: delay minutes by cause, Spirit beside industry, flights where the cause is above zero. Shows late aircraft is the severe one (median 39 vs 28) and carrier delays are frequent but brief.
-- Member 3, line chart: share delayed by scheduled departure hour, Spirit vs industry. Shows Spirit trailing at every hour, including the quiet early morning, which rules out peak congestion. (Anmol) w
+- Member 3, line chart: share delayed by scheduled departure hour, Spirit vs industry. Shows Spirit trailing at every hour, including the quiet early morning, which rules out peak congestion. (Anmol)
 
 Each owner writes the graphic and its 150-word interpretation, both carrying their name.
 
@@ -185,7 +185,492 @@ c(spirit   = round(share(spirit$dep_hour %in% 6:11), 1),
   industry = round(share(flights$dep_hour %in% 6:11), 1))
 ```
 
-<!-- ===== Final report sections (submitted) ===== -->
+## Share Delayed by Scheduled Departure Hour: Spirit vs. Industry
+
+```{r anmol-spirit-hourly, echo=FALSE, message=FALSE, fig.width=12, fig.height=6.5}
+
+# ============================================================
+# 1. Load package and dataset
+# ============================================================
+
+if (!requireNamespace("ggplot2", quietly = TRUE)) {
+  stop(
+    'Install ggplot2 in your Console: install.packages("ggplot2")'
+  )
+}
+
+if (!file.exists("flights.rds")) {
+  stop(
+    "flights.rds was not found. Place it in the same folder ",
+    "as your R Markdown file. Working directory: ",
+    getwd()
+  )
+}
+
+flights <- readRDS("flights.rds")
+
+if (!is.data.frame(flights)) {
+  stop("The RDS file is not a data frame. Run str(flights).")
+}
+
+# Standardize column names
+names(flights) <- tolower(
+  gsub("[^a-zA-Z0-9]", "", names(flights))
+)
+
+if (anyDuplicated(names(flights))) {
+  stop("Duplicate column names found after standardization.")
+}
+
+# ============================================================
+# 2. Identify required columns
+# ============================================================
+
+find_column <- function(candidates) {
+  matches <- candidates[candidates %in% names(flights)]
+
+  if (length(matches) == 0L) {
+    return(NA_character_)
+  }
+
+  matches[1L]
+}
+
+airline_col <- find_column(c(
+  "reportingairline",
+  "uniquecarrier",
+  "opuniquecarrier",
+  "opcarrier",
+  "carrier",
+  "airline",
+  "airlinename",
+  "airlinecode",
+  "marketingairlinenetwork"
+))
+
+time_col <- find_column(c(
+  "crsdeptime",
+  "crsdeparturetime",
+  "scheduleddeparturetime",
+  "scheduleddeparture",
+  "scheddeptime"
+))
+
+indicator_col <- find_column(c(
+  "depdel15",
+  "departuredelay15",
+  "depdelay15"
+))
+
+minutes_col <- find_column(c(
+  "depdelay",
+  "depdelayminutes",
+  "departuredelay",
+  "departuredelayminutes"
+))
+
+available_columns <- paste(names(flights), collapse = ", ")
+
+if (is.na(airline_col) || is.na(time_col)) {
+  stop(
+    "Could not identify airline or scheduled departure time. ",
+    "Available columns: ",
+    available_columns
+  )
+}
+
+if (is.na(indicator_col) && is.na(minutes_col)) {
+  stop(
+    "Could not identify a departure-delay column. ",
+    "Available columns: ",
+    available_columns
+  )
+}
+
+# ============================================================
+# 3. Parse scheduled departure times
+# ============================================================
+
+to_number <- function(x) {
+  suppressWarnings(as.numeric(as.character(x)))
+}
+
+parse_scheduled_time <- function(x) {
+  text <- trimws(as.character(x))
+  result <- to_number(text)
+
+  # Accept numeric HHMM or text such as 06:30 / 06:30:00
+  has_colon <- !is.na(text) &
+    grepl("^[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?$", text)
+
+  if (any(has_colon)) {
+    pieces <- strsplit(text[has_colon], ":", fixed = TRUE)
+
+    result[has_colon] <- vapply(
+      pieces,
+      function(p) {
+        hours <- as.numeric(p)[4]
+        minutes <- as.numeric(p)[3]
+
+        seconds <- if (length(p) == 3L) {
+          as.numeric(p)[2]
+        } else {
+          0
+        }
+
+        if (
+          minutes > 59 ||
+          seconds > 59 ||
+          hours > 24 ||
+          (hours == 24 && (minutes != 0 || seconds != 0))
+        ) {
+          return(NA_real_)
+        }
+
+        hours * 100 + minutes
+      },
+      numeric(1)
+    )
+  }
+
+  result
+}
+
+airline <- toupper(
+  trimws(as.character(flights[[airline_col]]))
+)
+
+scheduled_time <- parse_scheduled_time(
+  flights[[time_col]]
+)
+
+# ============================================================
+# 4. Create departure-delay indicator
+# ============================================================
+
+# Use an existing 0/1 indicator when available.
+# Otherwise classify departures 15+ minutes late as delayed.
+
+if (!is.na(indicator_col)) {
+  raw_indicator <- flights[[indicator_col]]
+
+  if (is.logical(raw_indicator)) {
+    delayed <- as.numeric(raw_indicator)
+  } else {
+    delayed <- to_number(raw_indicator)
+  }
+
+  delayed[!(delayed %in% c(0, 1))] <- NA_real_
+
+} else {
+  delay_minutes <- to_number(flights[[minutes_col]])
+
+  delayed <- ifelse(
+    is.na(delay_minutes),
+    NA_real_,
+    as.numeric(delay_minutes >= 15)
+  )
+}
+
+# ============================================================
+# 5. Clean records and identify Spirit
+# ============================================================
+
+valid_time <- (
+  !is.na(scheduled_time) &
+  scheduled_time %% 1 == 0 &
+  (
+    (
+      scheduled_time >= 0 &
+      scheduled_time <= 2359 &
+      scheduled_time %% 100 < 60
+    ) |
+    scheduled_time == 2400
+  )
+)
+
+keep <- (
+  !is.na(airline) &
+  nzchar(airline) &
+  valid_time &
+  !is.na(delayed)
+)
+
+keep[is.na(keep)] <- FALSE
+
+clean <- data.frame(
+  airline = airline[keep],
+  hour = as.integer(
+    (scheduled_time[keep] %/% 100) %% 24
+  ),
+  delayed = delayed[keep],
+  stringsAsFactors = FALSE
+)
+
+if (nrow(clean) == 0L) {
+  stop(
+    "No valid records remain. Check the detected time and delay columns."
+  )
+}
+
+# Recognizes NK and airline names containing SPIRIT
+is_spirit <- (
+  clean$airline == "NK" |
+  grepl("SPIRIT", clean$airline, fixed = TRUE)
+)
+
+clean$group <- ifelse(
+  is_spirit,
+  "Spirit",
+  "Rest of industry"
+)
+
+if (!any(is_spirit)) {
+  stop(
+    "No Spirit flights were recognized. Airline values include: ",
+    paste(head(unique(clean$airline), 40), collapse = ", ")
+  )
+}
+
+if (all(is_spirit)) {
+  stop("The dataset has no other airlines for comparison.")
+}
+
+# ============================================================
+# 6. Calculate hourly delay shares
+# ============================================================
+
+clean$flight_count <- 1L
+
+hourly_observed <- aggregate(
+  cbind(delayed, flight_count) ~ hour + group,
+  data = clean,
+  FUN = sum
+)
+
+colnames(hourly_observed) <- c(
+  "hour",
+  "group",
+  "delayed_flights",
+  "flight_count"
+)
+
+hourly_observed$share_delayed <- with(
+  hourly_observed,
+  delayed_flights / flight_count
+)
+
+# Include all hours; unavailable values remain NA
+hour_grid <- expand.grid(
+  hour = 0:23,
+  group = c("Spirit", "Rest of industry"),
+  KEEP.OUT.ATTRS = FALSE,
+  stringsAsFactors = FALSE
+)
+
+hourly <- merge(
+  hour_grid,
+  hourly_observed,
+  by = c("hour", "group"),
+  all.x = TRUE,
+  sort = FALSE
+)
+
+hourly <- hourly[
+  order(hourly$group, hourly$hour),
+]
+
+# ============================================================
+# 7. Compare Spirit with industry by hour
+# ============================================================
+
+spirit_hourly <- hourly[
+  hourly$group == "Spirit",
+  c("hour", "share_delayed"),
+  drop = FALSE
+]
+
+industry_hourly <- hourly[
+  hourly$group == "Rest of industry",
+  c("hour", "share_delayed"),
+  drop = FALSE
+]
+
+# Correctly rename BOTH columns
+colnames(spirit_hourly) <- c(
+  "hour",
+  "spirit_share"
+)
+
+colnames(industry_hourly) <- c(
+  "hour",
+  "industry_share"
+)
+
+comparison <- merge(
+  spirit_hourly,
+  industry_hourly,
+  by = "hour",
+  all = TRUE,
+  sort = TRUE
+)
+
+comparison$gap_percentage_points <- with(
+  comparison,
+  100 * (spirit_share - industry_share)
+)
+
+valid <- complete.cases(
+  comparison[, c("spirit_share", "industry_share")]
+)
+
+hours_compared <- sum(valid)
+
+hours_spirit_higher <- sum(
+  comparison$gap_percentage_points[valid] > 0
+)
+
+all_hours_higher <- (
+  hours_compared == 24L &&
+  hours_spirit_higher == 24L
+)
+
+chart_subtitle <- if (all_hours_higher) {
+  "Spirit has a higher departure-delay share at every scheduled hour"
+} else {
+  "Spirit compared with all other airlines in the dataset"
+}
+
+# ============================================================
+# 8. Create chart
+# ============================================================
+
+delay_chart <- ggplot2::ggplot(
+  hourly,
+  ggplot2::aes(
+    x = hour,
+    y = share_delayed,
+    color = group,
+    group = group
+  )
+) +
+  ggplot2::geom_line(
+    linewidth = 1.2,
+    na.rm = TRUE
+  ) +
+  ggplot2::geom_point(
+    size = 2.2,
+    na.rm = TRUE
+  ) +
+  ggplot2::scale_color_manual(
+    values = c(
+      "Spirit" = "#C4A000",
+      "Rest of industry" = "#34495E"
+    ),
+    breaks = c("Spirit", "Rest of industry")
+  ) +
+  ggplot2::scale_x_continuous(
+    breaks = 0:23,
+    labels = sprintf("%02d:00", 0:23)
+  ) +
+  ggplot2::scale_y_continuous(
+    labels = function(x) {
+      paste0(round(x * 100), "%")
+    },
+    limits = c(0, NA),
+    expand = ggplot2::expansion(
+      mult = c(0, 0.10)
+    )
+  ) +
+  ggplot2::labs(
+    title = "Departure Delays by Scheduled Departure Hour",
+    subtitle = chart_subtitle,
+    x = "Scheduled departure hour",
+    y = "Share of flights delayed",
+    color = NULL,
+    caption = paste(
+      "Delayed = departure at least 15 minutes late.",
+      "Industry excludes Spirit.",
+      "\nRecords without valid departure-delay data are excluded."
+    )
+  ) +
+  ggplot2::theme_minimal(base_size = 12) +
+  ggplot2::theme(
+    plot.title = ggplot2::element_text(
+      face = "bold",
+      size = 17
+    ),
+    plot.subtitle = ggplot2::element_text(
+      size = 11
+    ),
+    legend.position = "top",
+    legend.justification = "left",
+    axis.text.x = ggplot2::element_text(
+      angle = 45,
+      hjust = 1
+    ),
+    panel.grid.minor = ggplot2::element_blank(),
+    panel.grid.major.x = ggplot2::element_blank(),
+    plot.caption = ggplot2::element_text(
+      hjust = 0,
+      size = 9,
+      color = "gray40"
+    )
+  )
+
+print(delay_chart)
+
+# ============================================================
+# 9. Save chart and supporting data
+# ============================================================
+
+ggplot2::ggsave(
+  filename = "spirit_vs_industry_hourly_delays.png",
+  plot = delay_chart,
+  width = 12,
+  height = 6.5,
+  dpi = 300,
+  bg = "white"
+)
+
+write.csv(
+  hourly,
+  "spirit_hourly_delay_summary.csv",
+  row.names = FALSE
+)
+
+write.csv(
+  comparison,
+  "spirit_industry_hourly_comparison.csv",
+  row.names = FALSE
+)
+```
+
+```{r anmol-spirit-takeaway, echo=FALSE, results='asis'}
+if (all_hours_higher) {
+  cat(
+    "Spirit has a higher departure-delay share than the rest of the ",
+    "industry at every scheduled departure hour, including early morning."
+  )
+} else if (hours_compared > 0L) {
+  cat(
+    sprintf(
+      paste0(
+        "Spirit has a higher departure-delay share in %d of the %d ",
+        "hours with observations for both groups."
+      ),
+      hours_spirit_higher,
+      hours_compared
+    )
+  )
+} else {
+  cat(
+    "There are no hours with observations for both groups."
+  )
+}
+```
+
+# Completed by Anmol Ghimire 12/14/2026
 
 ## Bottom Line
 
