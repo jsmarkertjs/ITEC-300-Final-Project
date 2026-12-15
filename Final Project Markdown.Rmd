@@ -296,43 +296,71 @@ ggplot(delay_minutes, aes(x = cause, y = minutes, fill = group)) +
 
 Anmol Ghimire
 
-```{r spirit-hourly-plot, echo=FALSE, message=FALSE, fig.width=10, fig.height=5}
+```{r spirit-hourly-compact, echo=FALSE, message=FALSE, fig.width=10, fig.height=5}
 library(ggplot2)
 
-# Requires the earlier preparation code that creates clean
-hourly <- aggregate(
-  delayed ~ hour + group,
-  data = clean,
-  FUN = mean
-)
+d <- readRDS("flights.rds")
+names(d) <- tolower(gsub("[^a-zA-Z0-9]", "", names(d)))
+pick <- function(...) {
+  x <- intersect(c(...), names(d))
+  if (length(x)) x else NA_character_[1]
+}
+num <- function(x) suppressWarnings(as.numeric(as.character(x)))
 
-ggplot(hourly, aes(x = hour, y = delayed, color = group)) +
-  geom_line(linewidth = 1.2) +
-  geom_point(size = 2) +
-  scale_color_manual(values = c(
-    "Spirit" = "#C4A000",
-    "Rest of industry" = "#34495E"
-  )) +
+a <- pick("airline", "airlinename", "reportingairline", "uniquecarrier",
+          "opuniquecarrier", "opcarrier", "carrier")
+t <- pick("crsdeptime", "scheduleddeparturetime", "scheddeptime",
+          "crsdeparturetime", "scheduleddeparture")
+f <- pick("depdel15", "departuredelay15", "depdelay15")
+m <- pick("depdelay", "departuredelay", "depdelayminutes", "departuredelayminutes")
+
+if (is.na(a) || is.na(t) || (is.na(f) && is.na(m)))
+  stop("Check column names: ", paste(names(d), collapse = ", "))
+
+airline <- toupper(trimws(as.character(d[[a]])))
+time <- num(gsub(":", "", sub(
+  "^([0-9]{1,2}:[0-9]{2}):[0-9]{2}$", "\\1",
+  trimws(as.character(d[[t]]))
+)))
+late <- if (is.na(f)) as.numeric(num(d[[m]]) >= 15) else {
+  if (is.logical(d[[f]])) as.numeric(d[[f]]) else num(d[[f]])
+}
+p <- data.frame(
+  hour = (time %/% 100) %% 24,
+  group = ifelse(airline == "NK" | grepl("SPIRIT", airline),
+                 "Spirit", "Rest of industry"),
+  delayed = late
+)
+ok <- !is.na(airline) & nzchar(airline) & late %in% c(0, 1) &
+  !is.na(time) & time %% 1 == 0 &
+  ((time >= 0 & time <= 2359 & time %% 100 < 60) | time == 2400)
+p <- p[which(ok), ]
+if (length(unique(p$group)) != 2) stop("Both airline groups are required.")
+
+h <- merge(
+  expand.grid(hour = 0:23, group = c("Spirit", "Rest of industry")),
+  aggregate(delayed ~ hour + group, p, mean),
+  by = c("hour", "group"), all.x = TRUE
+)
+ggplot(h, aes(hour, delayed, color = group)) +
+  geom_line(linewidth = 1.2, na.rm = TRUE) +
+  geom_point(size = 2, na.rm = TRUE) +
+  scale_color_manual(values = c("Spirit" = "#C4A000",
+                                "Rest of industry" = "#34495E")) +
   scale_x_continuous(breaks = seq(0, 23, 2)) +
-  scale_y_continuous(
-    labels = function(x) paste0(round(x * 100), "%"),
-    limits = c(0, NA)
-  ) +
-  labs(
-    title = "Departure Delays by Scheduled Departure Hour",
-    subtitle = "Spirit vs. the rest of the industry",
-    x = "Scheduled departure hour",
-    y = "Share of flights delayed",
-    color = NULL
-  ) +
-  theme_minimal(base_size = 12) +
-  theme(legend.position = "top")
+  scale_y_continuous(labels = function(x) paste0(round(100*x), "%"),
+                     limits = c(0, NA)) +
+  labs(title = "Departure Delays by Scheduled Departure Hour",
+       subtitle = "Spirit vs. the rest of the industry",
+       x = "Scheduled departure hour", y = "Share of flights delayed",
+       color = NULL) +
+  theme_minimal() + theme(legend.position = "top")
 ```
 
-**What:** The line chart compares the share of departures delayed by at least 15 minutes for Spirit and the rest of the industry at each scheduled departure hour. It measures how often flights are delayed, not how long delays last, and each hourly percentage reflects a different number of flights.
+**What:**The chart compares the share of departures delayed by at least 15 minutes for Spirit and the rest of the industry across scheduled departure hours. It measures delay frequency, not duration.
 
-**Key finding:** Spirit has a higher delay share at every scheduled departure hour, including early morning. Both groups reach their lowest delay share around 5 a.m., at approximately 8% for Spirit versus 6% for the industry. The gap widens later: at 9 p.m., roughly 40% of Spirit departures are delayed, compared with 26% for the industry—a difference of about 14 percentage points.
+**Key finding:** Spirit’s delay share exceeds the industry’s at every hour. Both reach their lowest levels around 5 a.m., at approximately 8% for Spirit and 6% for the industry. At 9 p.m., Spirit reaches roughly 40%, compared with 26% for the industry a 14-percentage-point gap.
 
-**Why it matters**: Spirit’s disadvantage is not confined to peak departure hours, suggesting that time of day alone does not explain its weaker performance. The persistent gap supports investigating Spirit-specific scheduling and operational factors alongside congestion. However, the chart does not establish the cause or rule congestion out, because it does not control for airports, routes, or flight volumes.
+**Why it matters.** Spirit’s disadvantage persists outside busy afternoon and evening periods, suggesting time of day alone does not explain the gap. This supports investigating airline-specific operational factors, but does not rule out congestion or differences in airport and route mix.
 
 ## 
