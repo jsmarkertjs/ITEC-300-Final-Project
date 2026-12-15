@@ -15,10 +15,16 @@ library(dplyr)
 library(tidyr)
 library(ggplot2)
 
+# flights.rds lives in the project root. Look here first, then one level up, so
+# this file knits from the project root or from the submissions folder.
+data_path <- c("flights.rds", file.path("..", "flights.rds"))
+data_path <- data_path[file.exists(data_path)][1]
+if (is.na(data_path)) stop("Put flights.rds in the project root or this folder.")
+
 # Load the provided 2015 flight data and create the two fields used throughout:
 # delayed (arrived 15 or more minutes late) and dep_hour (scheduled departure
 # hour, 0-23).
-flights <- readRDS("flights.rds") %>%
+flights <- readRDS(data_path) %>%
   mutate(delayed  = ARRIVAL_DELAY >= 15,
          dep_hour = SCHEDULED_DEPARTURE %/% 100L)
 
@@ -33,11 +39,21 @@ share <- function(x) 100 * sum(x, na.rm = TRUE) / length(x)
 # The five DOT delay-cause columns.
 causes <- c("AIR_SYSTEM_DELAY", "SECURITY_DELAY", "AIRLINE_DELAY",
             "LATE_AIRCRAFT_DELAY", "WEATHER_DELAY")
+
+# Our own theme, applied to all three charts so they share one look rather than
+# a stock ggplot2 theme.
+theme_spirit <- function(base_size = 11) {
+  theme_minimal(base_size = base_size) +
+    theme(legend.position = "top",
+          plot.title = element_text(face = "bold"),
+          plot.subtitle = element_text(colour = "grey35"),
+          panel.grid.minor = element_blank())
+}
 ```
 
 ## Bottom Line
 
-Spirit is the worst of the 14 carriers studied: it delayed 29.2% of its 2015 flights against an 18.3% industry average. Target carrier delay, which Spirit fully controls, by tightening turnarounds and ground operations. Hold spare aircraft and crew to recover faster from the air-system delays it cannot control.
+Spirit is the worst of the 14 carriers studied, delaying 29.2% of its 2015 flights against an 18.3% industry average. Tighten turnarounds and ground operations to cut carrier delay, which Spirit controls. Hold spare aircraft and crew so late-aircraft delays cascade less.
 
 ## Business Case and Analytic Question
 
@@ -50,14 +66,22 @@ Spirit Air Lines delayed 34,221 of its 117,379 flights (29.2%) in 2015, the wors
 *Matty Salud*
 
 ```{r graph-1, fig.width=5.3, fig.height=3.2}
-# Use all scheduled flights as the denominator for each carrier.
+# Use all scheduled flights as the denominator for each carrier. Short carrier
+# names so the chart reads without a key of IATA codes.
+carrier_names <- c(AA = "American", AS = "Alaska", B6 = "JetBlue", DL = "Delta",
+                   EV = "Atlantic Southeast", F9 = "Frontier", HA = "Hawaiian",
+                   MQ = "American Eagle", NK = "Spirit", OO = "SkyWest",
+                   UA = "United", US = "US Airways", VX = "Virgin America",
+                   WN = "Southwest")
+
 carrier_delays <- flights %>%
   group_by(AIRLINE_CODE) %>%
-  summarise(pct_delayed = share(delayed), .groups = "drop")
+  summarise(pct_delayed = share(delayed), .groups = "drop") %>%
+  mutate(carrier = carrier_names[AIRLINE_CODE])
 industry_delay <- share(flights$delayed)
 
 ggplot(carrier_delays,
-       aes(x = pct_delayed, y = reorder(AIRLINE_CODE, pct_delayed),
+       aes(x = pct_delayed, y = reorder(carrier, pct_delayed),
            fill = AIRLINE_CODE == "NK")) +
   geom_col(width = 0.75) +
   geom_vline(xintercept = industry_delay, linetype = "dashed",
@@ -69,15 +93,15 @@ ggplot(carrier_delays,
        x = "Share of all flights arriving 15+ minutes late", y = "Carrier",
        subtitle = sprintf("Dashed line: %.1f%% industry average. Yellow: Spirit (NK).",
                           industry_delay)) +
-  theme_minimal(base_size = 11) +
-  theme(panel.grid.major.y = element_blank(), panel.grid.minor = element_blank())
+  theme_spirit() +
+  theme(panel.grid.major.y = element_blank())
 ```
 
 **What.** The chart ranks all 14 carriers by the percentage of their 2015 flights that arrived at least 15 minutes late. The dashed line shows the industry rate, calculated across all flights. Cancelled and diverted flights stay in the denominator, consistent with the industry benchmark used in this report.
 
 **Key finding.** Spirit had the highest delay rate at 29.2%, compared with 18.3% industry-wide. That is a gap of 10.9 percentage points, or about 11 additional late arrivals per 100 scheduled flights. Frontier had the next-highest rate at 25.9%, while Hawaiian had the lowest at 11.3%.
 
-**Why it matters.** Closing the gap would bring Spirit closer to the reliability passengers experience across the industry. The ranking gives management a benchmark for tracking improvements. Comparing the causes and duration of Spirit's delays in the next analysis can show where changes to ground operations or recovery staffing are most likely to help.
+**Why it matters.** Closing the gap would bring Spirit closer to the reliability passengers experience across the industry. The ranking gives management a benchmark for tracking improvements. Comparing the causes and duration of Spirit's delays can show where ground operations or recovery staffing changes would help most.
 
 Knowing that Spirit ranks last tells us where it stands, not why. The next chart asks which causes of delay cost Spirit the most time.
 
@@ -88,19 +112,24 @@ Knowing that Spirit ranks last tells us where it stands, not why. The next chart
 ```{r graph-2, fig.width=5.3, fig.height=3.2}
 # Delay minutes by cause for the flights where that cause applied. Every
 # positive cause value sits on a flight delayed 15+ minutes, so we start there.
+# "Industry" is the average across all 14 carriers, Spirit included, matching
+# the 18.3% baseline used elsewhere in this report.
 cause_labels <- c(AIR_SYSTEM_DELAY    = "Air system",
                   SECURITY_DELAY      = "Security",
                   AIRLINE_DELAY       = "Carrier",
                   LATE_AIRCRAFT_DELAY = "Late aircraft",
                   WEATHER_DELAY       = "Weather")
 
-delay_minutes <- flights %>%
-  filter(ARRIVAL_DELAY >= 15) %>%
-  select(airline = AIRLINE_CODE, all_of(causes)) %>%
-  pivot_longer(-airline, names_to = "cause", values_to = "minutes") %>%
+delayed_flights <- flights %>% filter(ARRIVAL_DELAY >= 15)
+
+delay_minutes <- bind_rows(
+  delayed_flights %>% filter(AIRLINE_CODE == "NK") %>% mutate(group = "Spirit"),
+  delayed_flights %>% mutate(group = "Industry")
+) %>%
+  select(group, all_of(causes)) %>%
+  pivot_longer(-group, names_to = "cause", values_to = "minutes") %>%
   filter(minutes > 0) %>%
-  mutate(group = if_else(airline == "NK", "Spirit", "Industry"),
-         cause = factor(cause_labels[cause], levels = cause_labels))
+  mutate(cause = factor(cause_labels[cause], levels = cause_labels))
 
 ggplot(delay_minutes, aes(x = cause, y = minutes, fill = group)) +
   geom_boxplot(outlier.shape = NA, width = 0.7) +
@@ -111,9 +140,8 @@ ggplot(delay_minutes, aes(x = cause, y = minutes, fill = group)) +
        x = "Delay cause",
        y = "Minutes late when the cause applied",
        fill = NULL) +
-  theme_minimal(base_size = 11) +
-  theme(panel.grid.minor = element_blank(),
-        panel.grid.major.x = element_blank())
+  theme_spirit() +
+  theme(panel.grid.major.x = element_blank())
 ```
 
 **What.** The box plot compares how long Spirit's delays run against the industry across the five DOT delay causes. It uses only flights where that cause applied, so each box rests on a different number of flights, and the y-axis stops at 90 minutes for readability. The line inside each box is the median.
@@ -130,11 +158,16 @@ Cause alone does not say when the trouble hits. The next chart tracks the same g
 
 ```{r graph-3, fig.width=5.3, fig.height=3.2}
 # Arrival-delay rate by scheduled departure hour, Spirit against the industry.
-# The industry line includes Spirit, matching the 18.3% baseline used above.
-hourly_delay <- flights %>%
-  mutate(group = if_else(AIRLINE_CODE == "NK", "Spirit", "Industry")) %>%
-  group_by(group, dep_hour) %>%
-  summarise(pct_delayed = share(delayed), .groups = "drop")
+# "Industry" is the average across all 14 carriers, Spirit included, matching
+# the 18.3% baseline used above.
+hourly_delay <- bind_rows(
+  flights %>% group_by(dep_hour) %>%
+    summarise(pct_delayed = share(delayed), .groups = "drop") %>%
+    mutate(group = "Industry"),
+  spirit %>% group_by(dep_hour) %>%
+    summarise(pct_delayed = share(delayed), .groups = "drop") %>%
+    mutate(group = "Spirit")
+)
 
 ggplot(hourly_delay, aes(x = dep_hour, y = pct_delayed, colour = group)) +
   geom_line(linewidth = 1.2) +
@@ -148,19 +181,18 @@ ggplot(hourly_delay, aes(x = dep_hour, y = pct_delayed, colour = group)) +
        x = "Scheduled departure hour",
        y = "Share of flights arriving 15+ minutes late",
        colour = NULL) +
-  theme_minimal(base_size = 11) +
-  theme(legend.position = "top")
+  theme_spirit()
 ```
 
 **What.** The line chart compares the share of Spirit flights arriving at least 15 minutes late against the industry, for each scheduled departure hour. Rates cover all scheduled flights, so cancelled and diverted flights stay in the denominator.
 
-**Key finding.** Spirit trails the industry at every one of the 24 hours. The gap is narrowest in the small hours, 4.2 points at 3 a.m., and widest at midnight, where Spirit runs 36.1% against 15.8%, a 20.3-point spread. Both are at their best at 5 a.m., and Spirit still trails there, 13.0% to 7.1%.
+**Key finding.** Spirit trails the industry at every one of the 24 hours. The gap is narrowest in the small hours, 4.2 points at 3 a.m., and widest at midnight, where Spirit runs 36.1% against 15.8%, a 20.3-point spread. Delay rates bottom out for both at 5 a.m., and Spirit still trails there, 13.0% to 7.1%.
 
 **Why it matters.** A gap that holds around the clock points away from peak congestion and toward Spirit's own turnarounds and crew scheduling, the carrier delay the Bottom Line targets. Departure discipline should lift the whole day, not just the evening rush, which is why the recommendation starts at the gate.
 
 ## Conclusion
 
-Spirit's 2015 on-time performance trails the industry by a wide margin: 29.2% of its flights arrived late against 18.3%, the worst of 14 carriers. The gap is not a peak-hour or weather problem. It lives in carrier delay, which Spirit controls, and in how long late-aircraft delays run once they start. Tightening turnarounds and holding spare aircraft and crew address both.
+Spirit's 2015 on-time performance trails the industry by a wide margin: 29.2% of its flights arrived late against 18.3%, the worst of 14 carriers. The gap is not confined to peak hours or bad weather. Carrier delay hits 14.7% of Spirit flights against 9.8% industry-wide, and late-aircraft delays run longer once they start. Tighten turnarounds and hold spare aircraft and crew to address both.
 
 ## Project Reflections
 
